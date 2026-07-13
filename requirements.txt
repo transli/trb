@@ -1,0 +1,15 @@
+# Core (required)
+pandas>=1.3
+numpy>=1.20
+requests>=2.25
+
+# Live trading / data (Windows-only package; install on the VPS)
+MetaTrader5>=5.0.45 ; platform_system == "Windows"
+
+# Timezone fallback for Python < 3.9 (zoneinfo is stdlib on 3.9+)
+pytz>=2021.1 ; python_version < "3.9"
+backports.zoneinfo>=0.2.1 ; python_version < "3.9"
+
+# Optional
+matplotlib>=3.4        # equity-curve chart in backtest reports
+python-dotenv>=0.19    # load secrets from a .env file

@@ -1,0 +1,19 @@
+# Secrets — never commit real credentials
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Runtime state & logs
+logs/
+state/
+*.log
+
+# Generated / large artifacts (reproducible via the backtester & data fetch)
+data/
+reports/
