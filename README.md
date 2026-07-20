@@ -79,6 +79,9 @@ python main.py backtest --csv data/GBPUSD_M5.csv --start 2023-01-01 --end 2025-0
 
 # Verify email + Telegram wiring
 python main.py test-alerts
+
+# Verify your MetaTrader 5 login (Windows) — connects and prints your account
+python main.py test-mt5
 ```
 
 ### Backtest CSV format
@@ -98,6 +101,50 @@ consistent. For a **deterministic** news filter in the backtest, provide
 `backtest_trades.csv`, `equity_curve.csv`, `monthly_returns.csv`, `summary.csv`,
 and `equity_curve.png` (if matplotlib is installed). Metrics include win rate,
 loss rate, profit factor, average R, expectancy, and max drawdown.
+
+---
+
+## Connecting to MetaTrader 5 (live / auto-trading)
+
+Live data and order execution go through the **MetaTrader 5 Python API**, which
+drives a locally installed MT5 **desktop terminal**. That package is
+**Windows-only** — run this on a Windows PC (or Windows VPS). On Linux/Mac only
+the backtester and `--source yahoo` (alerts-only) work.
+
+**MT5 does not log in with your email.** Your broker email is only your website
+login. The terminal needs three things, which your broker sends in the
+account-opening email (or shows in its client dashboard) for demo *and* live:
+
+| Credential | `.env` key | What it is |
+|------------|-----------|------------|
+| **Login** | `MT5_LOGIN` | The **numeric** account number (e.g. `51234567`) — not your email |
+| **Password** | `MT5_PASSWORD` | The **master / trading** password — *not* the read-only "investor" password |
+| **Server** | `MT5_SERVER` | The exact server name, e.g. `ICMarketsSC-Demo` or `Exness-MT5Real8` |
+
+**Setup (Windows):**
+
+1. Install your broker's MT5 terminal and **log in to the account manually once**
+   so the terminal remembers it.
+2. `pip install MetaTrader5` (plus `pip install -r requirements.txt`).
+3. In `.env`, set `MT5_LOGIN`, `MT5_PASSWORD`, `MT5_SERVER` (and optionally
+   `MT5_PATH` to your `terminal64.exe` if it isn't found automatically).
+4. **Verify the connection** — this only reads your account, it never trades:
+   ```bash
+   python main.py test-mt5
+   ```
+   You should see `[OK] Connected` with your account number, server, balance, the
+   live GBPUSD spread, and a few sample bars. A `[FAIL]` prints a checklist.
+5. Run the strategy against the broker feed:
+   ```bash
+   python main.py live --source mt5
+   ```
+
+**Turning on auto-trading.** Keep `ENABLE_AUTO_TRADING=false` while testing — the
+bot still connects, reads data, and sends alerts, it just places no orders. When
+you're ready, set it `true`; you must *also* enable the terminal's **AlgoTrading**
+button (and "Allow algorithmic trading" in Tools → Options → Expert Advisors).
+The `test-mt5` output shows `AlgoTrading allowed: True/False` so you can confirm.
+**Validate on a demo account first.**
 
 ---
 

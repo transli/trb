@@ -10,6 +10,8 @@ Modes (``python main.py <mode>``):
                 London session, firing at most one alert/trade per day.
     backtest    Run the CSV backtester and write the report bundle.
     test-alerts Send a dummy alert through the email + Telegram channels.
+    test-mt5    Connect to MetaTrader 5 with the .env credentials and print the
+                account/server/balance to verify the connection (Windows only).
 
 Typical VPS cron (server clock in UTC), fires 08:10 London year-round because
 cron does not know about BST; use two lines or a TZ-aware scheduler:
@@ -96,7 +98,12 @@ class LondonOpenSystem:
             return False
 
         feed = MT5DataFeed(self.cfg.SYMBOL, self.cfg.BROKER_TZ, self.cfg)
-        if not feed.connect():
+        try:
+            connected = feed.connect()
+        except Exception as exc:  # e.g. MetaTrader5 not installed (non-Windows)
+            self.log.error("MT5 connection error: %s", exc)
+            return False
+        if not connected:
             self.log.error("Could not connect to MT5. Live mode unavailable.")
             return False
 
@@ -250,6 +257,71 @@ class LondonOpenSystem:
         ok_tg = self.telegram.send_signal(demo)
         print("Email sent: %s | Telegram sent: %s" % (ok_email, ok_tg))
 
+    def run_test_mt5(self):
+        """
+        Verify MetaTrader 5 credentials: connect with the .env login/password/
+        server and print account + symbol diagnostics. Read-only – never trades.
+        """
+        self.source = "mt5"  # this mode is MT5-specific regardless of default
+        print("Connecting to MetaTrader 5 ...")
+        if not self._ensure_live_stack():
+            print(
+                "\n[FAIL] Could not connect to MT5. Checklist:\n"
+                "  * Is the MT5 desktop terminal installed and logged in to the\n"
+                "    account manually at least once? (Windows only.)\n"
+                "  * MT5_LOGIN is the NUMERIC account number, not your email.\n"
+                "  * MT5_PASSWORD is the master/trading password, not 'investor'.\n"
+                "  * MT5_SERVER is the exact broker server name (e.g. 'Broker-Demo').\n"
+                "  * Did you `pip install MetaTrader5` in this environment?\n"
+                "  * Optionally set MT5_PATH to your terminal64.exe.\n"
+                "See %s for the underlying error." % self.cfg.LOG_FILE
+            )
+            return
+
+        acct = self._feed.get_account_info()
+        if acct is not None:
+            print("\n[OK] Connected.")
+            print("  Account : %s" % acct.login)
+            print("  Name    : %s" % acct.name)
+            print("  Server  : %s" % acct.server)
+            print("  Company : %s" % acct.company)
+            print("  Balance : %.2f %s" % (acct.balance, acct.currency))
+            print("  Equity  : %.2f %s" % (acct.equity, acct.currency))
+            print("  Leverage: 1:%s" % acct.leverage)
+            print("  AlgoTrading allowed: %s" % bool(acct.trade_allowed))
+        else:
+            print("\n[OK] Connected, but account_info() was unavailable.")
+
+        info = self._feed.get_symbol_info()
+        tick = self._feed.get_tick()
+        if info is not None and tick is not None and getattr(tick, "ask", 0):
+            spread_pips = (tick.ask - tick.bid) / self.cfg.PIP_SIZE
+            print(
+                "\n  %s  bid=%.5f ask=%.5f  spread=%.1f pips"
+                % (self.cfg.SYMBOL, tick.bid, tick.ask, spread_pips)
+            )
+        else:
+            print(
+                "\n  Could not read a live %s tick - check the symbol name/"
+                "Market Watch." % self.cfg.SYMBOL
+            )
+
+        bars = self._feed.get_rates(self.cfg.INTRADAY_TF, 3)
+        if bars is not None and not bars.empty:
+            print("\n  Last %s bars (UTC):" % self.cfg.INTRADAY_TF)
+            print(bars.tail(3).to_string())
+
+        print(
+            "\n  ENABLE_AUTO_TRADING = %s  (%s)"
+            % (
+                self.cfg.ENABLE_AUTO_TRADING,
+                "will place REAL orders"
+                if self.cfg.ENABLE_AUTO_TRADING
+                else "alerts only, no orders",
+            )
+        )
+        self.shutdown()
+
     def shutdown(self):
         if self._feed is not None:
             self._feed.shutdown()
@@ -328,6 +400,9 @@ def build_parser() -> argparse.ArgumentParser:
     bt.add_argument("--source-tz", dest="source_tz", default="UTC")
 
     sub.add_parser("test-alerts", help="Send a demo alert to verify channels.")
+    sub.add_parser(
+        "test-mt5", help="Verify MT5 credentials and print account info."
+    )
     return p
 
 
@@ -351,6 +426,8 @@ def main(argv=None):
         system.run_monitor(poll_seconds=args.poll)
     elif args.mode == "test-alerts":
         system.run_test_alerts()
+    elif args.mode == "test-mt5":
+        system.run_test_mt5()
 
 
 if __name__ == "__main__":

@@ -94,6 +94,22 @@ def setup_logging(
 # --------------------------------------------------------------------------- #
 # OHLC helpers
 # --------------------------------------------------------------------------- #
+# pandas >= 2.2 deprecated, and pandas 3.0 *removed*, the uppercase "H"/"T"/"S"
+# offset aliases in favour of "h"/"min"/"s". The lowercase forms are accepted on
+# every pandas we support (1.x - 3.x), so normalise before resampling to keep the
+# same rule strings ("4H", "1H", ...) working across versions.
+_FREQ_UNIT_ALIASES = {"H": "h", "T": "min", "S": "s"}
+
+
+def _normalize_freq(rule: str) -> str:
+    """Map legacy uppercase offset units to their pandas-3-safe equivalents."""
+    i = 0
+    while i < len(rule) and rule[i].isdigit():
+        i += 1
+    num, unit = rule[:i], rule[i:]
+    return num + _FREQ_UNIT_ALIASES.get(unit, unit)
+
+
 def resample_ohlc(df, rule: str):
     """
     Resample a tz-aware OHLC DataFrame to a coarser timeframe.
@@ -104,7 +120,8 @@ def resample_ohlc(df, rule: str):
         Must be indexed by a DatetimeIndex and contain
         ['open', 'high', 'low', 'close'] and optionally 'tick_volume'.
     rule : str
-        A pandas offset alias, e.g. '4H', '1D', '1H'.
+        A pandas offset alias, e.g. '4H', '1D', '1H'. Legacy uppercase units are
+        normalised so the call works on pandas 3.0 (which removed them).
 
     Returns
     -------
@@ -121,7 +138,9 @@ def resample_ohlc(df, rule: str):
     if "spread" in df.columns:
         agg["spread"] = "mean"
 
-    out = df.resample(rule, label="left", closed="left").agg(agg)
+    out = df.resample(
+        _normalize_freq(rule), label="left", closed="left"
+    ).agg(agg)
     return out.dropna(subset=["open", "high", "low", "close"])
 
 

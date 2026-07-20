@@ -172,6 +172,14 @@ class MT5DataFeed(BaseDataFeed):
         mt5 = self._import_mt5()
         return mt5.symbol_info_tick(self.symbol)
 
+    def get_account_info(self):
+        """Return the MT5 AccountInfo (login, server, balance, ...) or None."""
+        mt5 = self._import_mt5()
+        info = mt5.account_info()
+        if info is None:
+            logger.warning("account_info() returned None: %s", mt5.last_error())
+        return info
+
     def shutdown(self):
         if self._connected and self._mt5 is not None:
             self._mt5.shutdown()
